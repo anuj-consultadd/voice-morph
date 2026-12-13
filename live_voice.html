@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live voice changer</title>
+<style>
+  :root {
+    --bg: #f3f4f6; --card: #ffffff; --ink: #14171c; --soft: #5d6673; --line: #e3e6ea;
+    --field: #f6f7f9; --accent: #2456e6; --accent-ink: #ffffff;
+    --good: #12915a; --warn: #b26a00; --bad: #c93434;
+    --warn-bg: #fff6e3; --bad-bg: #fdecec; --track: #e7eaee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216; --card: #191c22; --ink: #eef0f3; --soft: #9aa3b0; --line: #2a2f38;
+      --field: #20242c; --accent: #5b86ff; --accent-ink: #0b0d11;
+      --good: #35c486; --warn: #f0a93a; --bad: #ff6b6b;
+      --warn-bg: #33290f; --bad-bg: #3a1c1c; --track: #2a2f38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 16px 40px; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 540px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card + .card { margin-top: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 12px; margin: 0 0 10px; color: var(--soft); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+          background: var(--field); border: 1px solid var(--line); font-weight: 600; font-size: 13px;
+          font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); flex: none; }
+  .pill.live { color: var(--good); border-color: var(--good); }
+  .pill.live .dot { background: var(--good); animation: pulse 1.2s ease-in-out infinite; }
+  .pill.busy { color: var(--warn); }
+  .pill.busy .dot { background: none; border: 2px solid var(--warn); border-top-color: transparent;
+                    width: 12px; height: 12px; animation: spin 0.7s linear infinite; }
+  .pill.bad { color: var(--bad); }
+  .pill.bad .dot { background: var(--bad); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #go { width: 100%; padding: 14px; border: 0; border-radius: 11px; font: inherit; font-size: 17px; font-weight: 650;
+        background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  #go.stop { background: var(--bad); color: #fff; }
+  #go.cancel { background: var(--field); color: var(--ink); border: 1px solid var(--line); }
+  #go:disabled { opacity: 0.5; cursor: default; }
+  #detail { min-height: 21px; margin: 9px 2px 0; color: var(--soft); font-size: 13.5px; }
+
+  .note { margin-top: 12px; padding: 10px 12px; border-radius: 9px; font-size: 13.5px; }
+  .note.bad { background: var(--bad-bg); color: var(--bad); }
+  .note.warn { background: var(--warn-bg); color: var(--warn); }
+  [hidden] { display: none !important; }
+
+  label { display: block; font-size: 13px; color: var(--soft); margin: 12px 0 5px; }
+  label:first-of-type { margin-top: 0; }
+  select { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
+           background: var(--field); color: var(--ink); font: inherit; }
+  .hint { font-size: 12.5px; color: var(--soft); margin-top: 5px; min-height: 18px; }
+  .hint.ok { color: var(--good); }
+  label.check { display: flex; align-items: center; gap: 9px; margin-top: 16px; color: var(--ink); font-size: 14.5px; cursor: pointer; }
+  label.check input { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+  #speakerbox { margin-top: 12px; }
+
+  .pitch { display: flex; align-items: center; gap: 10px; }
+  .pitch input { flex: 1; accent-color: var(--accent); }
+  .pitch output { width: 44px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+  .chips button, .link { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px;
+                  border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; }
+
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .modes label { margin: 0; padding: 9px 8px; border: 1px solid var(--line); border-radius: 10px; text-align: center;
+                 cursor: pointer; background: var(--field); color: var(--ink); font-size: 14px; }
+  .modes input { position: absolute; opacity: 0; }
+  .modes label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .modes small { display: block; color: var(--soft); font-size: 12px; margin-top: 2px; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .meter { margin-top: 12px; }
+  .meter:first-of-type { margin-top: 0; }
+  .meter .row { font-size: 13px; color: var(--soft); margin-bottom: 5px; }
+  .meter .row b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .track { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .fill { height: 100%; width: 0; border-radius: 999px; background: var(--good); transition: width 90ms linear; }
+  .fill.warn { background: var(--warn); }
+  .fill.bad { background: var(--bad); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+  .stat { background: var(--field); border-radius: 10px; padding: 9px 10px; }
+  .stat span { display: block; font-size: 12px; color: var(--soft); }
+  .stat b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat b.bad { color: var(--bad); }
+  #livecard.off { opacity: 0.5; }
+  footer { margin-top: 14px; display: flex; justify-content: space-between; align-items: center;
+           color: var(--soft); font-size: 12.5px; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <header>
+      <h1>Live voice changer</h1>
+      <span class="pill" id="pill"><span class="dot"></span><span id="pilltext">Connecting…</span></span>
+    </header>
+    <button id="go" disabled>Start</button>
+    <div id="detail"></div>
+    <div class="note bad" id="error" hidden></div>
+    <div class="note warn" id="warning" hidden></div>
+  </section>
+
+  <section class="card" id="livecard">
+    <h2>Live</h2>
+    <div class="meter">
+      <div class="row"><span>Microphone</span><b id="indb">–</b></div>
+      <div class="track"><div class="fill" id="inbar"></div></div>
+    </div>
+    <div class="meter">
+      <div class="row"><span>Converted voice</span><b id="outdb">–</b></div>
+      <div class="track"><div class="fill" id="outbar"></div></div>
+    </div>
+    <div class="meter">
+      <div class="row"><span>How hard this Mac is working</span><b id="worktext">–</b></div>
+      <div class="track"><div class="fill" id="workbar"></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Delay</span><b id="delay">–</b></div>
+      <div class="stat"><span>Dropouts</span><b id="dropouts">–</b></div>
+      <div class="stat"><span>Live for</span><b id="clock">–</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Voice</h2>
+    <label for="model">Voice model</label>
+    <select id="model"></select>
+    <div class="hint" id="modelhint"></div>
+    <label for="pitch">Pitch shift (semitones)</label>
+    <div class="pitch">
+      <input type="range" id="pitch" min="-24" max="24" step="1" value="0">
+      <output id="pitchvalue">0</output>
+    </div>
+    <div class="chips">
+      <button type="button" data-pitch="-12">−12 · woman into a man’s voice</button>
+      <button type="button" data-pitch="0">0 · same range</button>
+      <button type="button" data-pitch="12">+12 · man into a woman’s voice</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Delay</h2>
+    <div class="modes" id="modes"></div>
+    <div class="hint">Shorter delay makes this Mac work harder. If you see dropouts, pick a slower mode.</div>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2 style="margin:0">Sound devices</h2><button type="button" class="link" id="refresh">Refresh</button></div>
+    <label for="input" style="margin-top:10px">Microphone</label>
+    <select id="input"></select>
+    <label for="output">Play the converted voice through</label>
+    <select id="output"></select>
+    <div class="hint">For a meeting: choose BlackHole 2ch here, then pick BlackHole 2ch as the microphone in the
+      meeting app. To listen yourself: choose headphones, not loudspeakers.</div>
+    <label class="check"><input type="checkbox" id="speaker_mode"> Speaker mode: I hear the meeting through loudspeakers</label>
+    <div class="hint">Removes the other people’s voices that the microphone picks up from the loudspeakers, the
+      way meeting apps do, so they are not converted and sent back. Leave it off with headphones.</div>
+    <div id="speakerbox" hidden>
+      <label for="speaker">Loudspeakers the meeting plays through</label>
+      <select id="speaker"></select>
+    </div>
+  </section>
+
+  <footer>
+    <span>Runs only on this Mac. Nothing is recorded or sent anywhere.</span>
+    <button type="button" class="link" id="quit">Quit</button>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, lists = "", served = "", closed = false, pitchTimer = null, pitchTouched = 0, pageVersion = null;
+
+async function call(action, body) {
+  const response = await fetch("/api/v2/" + action, action === "state" ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  return response.json();
+}
+
+function chosen() {
+  const mode = document.querySelector("#modes input:checked");
+  return {model: $("model").value, pitch: +$("pitch").value, input: $("input").value,
+          output: $("output").value, mode: mode ? mode.value : "balanced",
+          speaker_mode: $("speaker_mode").checked, speaker: $("speaker").value};
+}
+
+function options(select, items, value) {
+  select.replaceChildren(...items.map(([id, text]) => {
+    const option = document.createElement("option");
+    option.value = id; option.textContent = text;
+    return option;
+  }));
+  select.value = value;
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+}
+
+function fillLists(s) {
+  const key = JSON.stringify([s.models, s.inputs, s.outputs, s.default_input, s.default_output, s.modes]);
+  if (key === lists) return;
+  const first = lists === "";
+  lists = key;
+  const now = s.settings;
+  options($("model"), s.models.map(name => [name, name]), now.model);
+  options($("input"), [["", "System default" + (s.default_input ? " (" + s.default_input + ")" : "")],
+                       ...s.inputs.map(name => [name, name])], now.input);
+  options($("output"), [["", "System default" + (s.default_output ? " (" + s.default_output + ")" : "")],
+                        ...s.outputs.map(name => [name, name])], now.output);
+  options($("speaker"), [["", "System default" + (s.default_output ? " (" + s.default_output + ")" : "")],
+                         ...s.outputs.filter(name => !/blackhole/i.test(name)).map(name => [name, name])], now.speaker);
+  $("modes").replaceChildren(...s.modes.map(mode => {
+    const label = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio"; radio.name = "mode"; radio.value = mode.id; radio.checked = mode.id === now.mode;
+    const small = document.createElement("small");
+    small.textContent = "about " + mode.about;
+    label.append(radio, mode.label, small);
+    return label;
+  }));
+  if (first) { $("pitch").value = s.settings.pitch; $("pitchvalue").textContent = signed(s.settings.pitch); }
+}
+
+const signed = n => (n > 0 ? "+" : "") + n;
+const percent = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+const clock = t => String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+
+// Show what the program is really using whenever that changes, wherever the change came from
+function follow(s) {
+  const key = JSON.stringify(s.settings);
+  if (key === served) return;
+  served = key;
+  $("model").value = s.settings.model;
+  $("input").value = s.settings.input;
+  $("output").value = s.settings.output;
+  $("speaker").value = s.settings.speaker;
+  $("speaker_mode").checked = !!s.settings.speaker_mode;
+  $("speakerbox").hidden = !s.settings.speaker_mode;
+  const radio = document.querySelector('#modes input[value="' + s.settings.mode + '"]');
+  if (radio) radio.checked = true;
+  if (Date.now() - pitchTouched > 600) {
+    $("pitch").value = s.settings.pitch;
+    $("pitchvalue").textContent = signed(s.settings.pitch);
+  }
+}
+
+function render(s) {
+  if (pageVersion === null) pageVersion = s.page;
+  else if (s.page !== pageVersion) { location.reload(); return; }   // the page itself was updated
+  state = s;
+  fillLists(s);
+  follow(s);
+  const live = s.status === "live", loading = s.status === "loading", booting = s.status === "booting";
+  const pill = $("pill"), go = $("go");
+  pill.className = "pill" + (live ? " live" : loading || booting ? " busy" : s.status === "failed" ? " bad" : "");
+  $("pilltext").textContent = live ? "Live" : booting ? "Starting up" : loading ? "Loading"
+    : s.status === "failed" ? "Failed" : s.ready ? "Ready" : "Idle";
+
+  go.className = live ? "stop" : loading && s.going_live ? "cancel" : "";
+  go.textContent = live ? "Stop" : loading && s.going_live ? "Cancel" : "Start";
+  go.disabled = booting || s.status === "failed" || !s.models.length;
+
+  const pick = chosen();
+  $("detail").textContent = booting || loading ? s.message
+    : live ? "Speak now. You are heard as “" + s.ready.model + "”."
+        + (s.live.cancelling ? " Cancelling the sound of " + s.live.cancelling + "." : "")
+    : s.ready && s.ready.model === pick.model ? "“" + pick.model + "” is loaded. Press Start and speak."
+    : s.models.length ? "Press Start to load “" + pick.model + "” and begin." : "";
+  $("error").hidden = !s.error; $("error").textContent = s.error;
+  $("warning").hidden = !s.warning; $("warning").textContent = s.warning;
+
+  const loaded = s.ready && s.ready.model === pick.model;
+  $("modelhint").className = "hint" + (loaded ? " ok" : "");
+  $("modelhint").textContent = loaded ? "Loaded and ready" : loading ? "Loading…" : "";
+
+  const m = s.live;
+  $("livecard").className = "card" + (live ? "" : " off");
+  $("indb").textContent = live ? (m.in_db <= -99 ? "silent" : m.in_db.toFixed(0) + " dB") : "–";
+  $("outdb").textContent = live ? (m.out_db <= -99 ? "silent" : m.out_db.toFixed(0) + " dB") : "–";
+  $("inbar").style.width = (live ? percent(m.in_db) : 0) + "%";
+  $("inbar").className = "fill" + (m.in_db > -2 ? " bad" : "");
+  $("outbar").style.width = (live ? percent(m.out_db) : 0) + "%";
+  const busy = live && m.block_ms && m.blocks ? m.work_ms / m.block_ms : 0;
+  $("workbar").style.width = Math.min(100, busy * 100) + "%";
+  $("workbar").className = "fill" + (busy > 0.9 ? " bad" : busy > 0.7 ? " warn" : "");
+  $("worktext").textContent = live && m.blocks ? Math.round(busy * 100) + "% · " + m.work_ms + " of " + m.block_ms + " ms"
+    : live ? "waiting for the first block" : "–";
+  $("delay").textContent = live && m.blocks ? (m.delay_ms / 1000).toFixed(2) + " s" : "–";
+  const missed = m.dropouts + m.overloads;
+  $("dropouts").textContent = live ? missed : "–";
+  $("dropouts").className = live && missed ? "bad" : "";
+  $("clock").textContent = live ? clock(m.seconds) : "–";
+}
+
+async function poll() {
+  if (closed) return;
+  let wait = 500;
+  try {
+    render(await call("state"));
+    wait = state.status === "live" ? 80 : state.status === "idle" ? 400 : 150;
+  } catch (error) {
+    $("pill").className = "pill bad";
+    $("pilltext").textContent = "Not running";
+    $("go").disabled = true;
+    $("detail").textContent = "The program is not running. Start it with ./start_live.sh and reload this page.";
+    wait = 1500;
+  }
+  setTimeout(poll, wait);
+}
+
+async function send(action, body) {
+  try { render(await call(action, body)); } catch (error) { /* the next poll reports it */ }
+}
+
+$("go").onclick = () => {
+  if (!state) return;
+  send(state.status === "live" || (state.status === "loading" && state.going_live) ? "stop" : "start", chosen());
+};
+
+// Every choice goes to the program at once. While live (or going live) it switches over straight away.
+function changed() {
+  if (!state || state.status === "booting") return;
+  const live = state.status === "live" || (state.status === "loading" && state.going_live);
+  send(live ? "start" : "prepare", chosen());
+}
+["model", "modes", "input", "output", "speaker_mode", "speaker"].forEach(id => $(id).onchange = changed);
+
+// Coming back to this page: look for devices plugged in since
+window.addEventListener("focus", () => { if (state && state.status === "idle") send("devices", chosen()); });
+
+function setPitch(value) {
+  pitchTouched = Date.now();
+  $("pitch").value = value;
+  $("pitchvalue").textContent = signed(+$("pitch").value);
+  clearTimeout(pitchTimer);
+  pitchTimer = setTimeout(() => send("pitch", {pitch: +$("pitch").value}), 60);
+}
+$("pitch").oninput = () => setPitch($("pitch").value);
+document.querySelectorAll("[data-pitch]").forEach(button => button.onclick = () => setPitch(button.dataset.pitch));
+
+$("refresh").onclick = () => send("devices", chosen());
+$("quit").onclick = async () => {
+  closed = true;
+  try { await call("quit"); } catch (error) {}
+  $("pill").className = "pill";
+  $("pilltext").textContent = "Closed";
+  $("go").disabled = true;
+  $("detail").textContent = "The program has been closed. Run ./start_live.sh to open it again.";
+};
+
+poll();
+</script>
+</body>
+</html>

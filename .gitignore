@@ -1,0 +1,24 @@
+# Environments and caches
+.venv/
+.venv-realtime/
+__pycache__/
+.DS_Store
+.model-downloads/
+
+# Models and audio: never committed
+assets/hubert_base/
+assets/rmvpe/
+assets/pretrained/
+assets/pretrained_v2/
+assets/weights/
+assets/indices/
+models/
+logs/
+TEMP/
+my_voice_tests/
+colab/my_voice_recordings/
+
+# Local state
+live_voice_settings.json
+configs/config.json
+mic_echo_cancel

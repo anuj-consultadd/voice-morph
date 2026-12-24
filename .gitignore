@@ -1,6 +1,7 @@
 # Environments and caches
 .venv/
 .venv-realtime/
+.venv-cleaner/
 __pycache__/
 .DS_Store
 .model-downloads/
@@ -13,6 +14,8 @@ assets/pretrained_v2/
 assets/weights/
 assets/indices/
 models/
+*.zip
+voice_only/
 logs/
 TEMP/
 my_voice_tests/
